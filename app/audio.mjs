@@ -1,0 +1,12 @@
+// Monophonic procedural audio. No external samples or dependencies.
+export const limits={minFreq:20,maxFreq:8000,maxDuration:5000,maxNotes:64,maxTotal:30000};
+export function validateNotes(notes){if(!Array.isArray(notes)||!notes.length||notes.length>64)throw Error('Expected 1–64 notes');let total=0;for(const note of notes){if(!Array.isArray(note)||note.length!==2)throw Error('Expected {frequency,duration}');const [f,d]=note;if(!Number.isInteger(f)||(f!==0&&(f<20||f>8000))||!Number.isInteger(d)||d<1||d>5000)throw Error('Frequency 0 or 20–8000 Hz; duration 1–5000 ms');total+=d}if(total>30000)throw Error('Sequence exceeds 30 seconds');return total}
+export function createAudio(){let ctx,master,nodes=[],end=0,level=.5,disposed=false;
+ function unlock(){if(disposed)return;const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)throw Error('Web Audio unavailable');if(!ctx){ctx=new AC();master=ctx.createGain();master.gain.value=level*.12;master.connect(ctx.destination)}return ctx.resume()}
+ function stop(){for(const node of nodes){try{node.stop()}catch{}try{node.disconnect()}catch{}}nodes=[];end=0}
+ function volume(v){if(!Number.isFinite(v)||v<0||v>100)throw Error('Volume 0–100');level=v/100;if(master)master.gain.setTargetAtTime(level*.12,ctx.currentTime,.005)}
+ function play(notes,noise=false){validateNotes(notes);if(!ctx||disposed)return;stop();let t=ctx.currentTime+.005;for(const [f,d] of notes){const duration=d/1000;if(f||noise){let node;if(noise){const count=Math.ceil(ctx.sampleRate*duration),buf=ctx.createBuffer(1,count,ctx.sampleRate),arr=buf.getChannelData(0);for(let i=0;i<count;i++)arr[i]=Math.random()*2-1;node=ctx.createBufferSource();node.buffer=buf}else{node=ctx.createOscillator();node.type='square';node.frequency.value=f}const gain=ctx.createGain(),ramp=Math.min(.005,duration/3);gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(1,t+ramp);gain.gain.setValueAtTime(1,t+duration-ramp);gain.gain.linearRampToValueAtTime(0,t+duration);node.connect(gain);gain.connect(master);node.onended=()=>{node.disconnect();gain.disconnect();nodes=nodes.filter(n=>n!==node)};nodes.push(node);node.start(t);node.stop(t+duration)}t+=duration}end=t}
+ function handle(m){if(m.op==='stop')stop();else if(m.op==='volume')volume(m.level);else if(m.op==='play')play(m.notes,m.noise)}
+ function dispose(){stop();disposed=true;if(ctx)ctx.close().catch(()=>{})}
+ return {unlock,stop,volume,play,handle,dispose,isPlaying:()=>!!ctx&&ctx.currentTime<end};
+}

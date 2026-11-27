@@ -1,10 +1,3 @@
 import AITools from './tools';
-
-export const metadata = {
-  title: 'Build with AI | HoodPocket',
-  description: 'Describe your game, generate Lua with AI and play it on HoodPocket.',
-};
-
-export default function AIPage() {
-  return <AITools />;
-}
+export const metadata={title:'Build with AI',description:'Copy the HoodPocket SDK context and create Lua games with your AI assistant.'};
+export default function AIPage(){return <AITools/>}
